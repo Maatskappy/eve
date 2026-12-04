@@ -22,7 +22,6 @@ export interface ContextKeyCodec<T> {
 }
 
 export interface ContextKeyOptions<T> {
-  /** Whether a cancelled batch keeps the interrupted call's value. Defaults to rollback. */
   readonly onCancel?: "rollback" | "preserve";
   readonly codec?: ContextKeyCodec<T>;
 }

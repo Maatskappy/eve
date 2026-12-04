@@ -110,8 +110,6 @@ export async function createCancelledModelCallBatchResult(input: {
   } else {
     delete checkpointContext[SteeredByKey.name];
   }
-  // An interrupted call can already have external effects, such as model spend.
-  // Explicitly retained authored state reaches the cancellation settlement hook.
   for (const [name, value] of Object.entries(interruptedContext)) {
     if (resolveKey(name)?.onCancel === "preserve") checkpointContext[name] = value;
   }

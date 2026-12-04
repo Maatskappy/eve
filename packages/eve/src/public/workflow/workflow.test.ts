@@ -24,7 +24,6 @@ describe("eve/workflow", () => {
   });
 
   it("types a run's streams without the SDK's wider options", () => {
-    // Type-checked only; a run handle needs a running World.
     const calls = () => {
       const streams = api.getRunStreams("wrun_1", { resilientStart: true });
       expectTypeOf(streams.getReadable<string>().getTailIndex).returns.resolves.toBeNumber();

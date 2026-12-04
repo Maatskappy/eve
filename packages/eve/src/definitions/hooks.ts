@@ -45,11 +45,6 @@ import type { CommitInput, Definition, Effect } from "./definition.js";
 
 const AUTHORING_EVENT_TYPES = new Set<string>(authoringEventTypes);
 
-/**
- * An authored hook: after every commit, its handlers run once for each fact of their type, typed
- * handler first, then `*`. Its occurrence identifies the fact for external services that support
- * idempotency.
- */
 export function hookDefinition(hook: ResolvedHookDefinition): Definition {
   const definition = { id: `hook:${hook.slug}`, label: hook.logicalPath };
   return {
@@ -57,7 +52,6 @@ export function hookDefinition(hook: ResolvedHookDefinition): Definition {
     contribute: (ctx) => ({
       effects: () =>
         (ctx.commit?.written ?? []).flatMap(({ event: written, position, progress, view }) => {
-          // Transport records are committed without invoking authored handlers, including `*`.
           if (!AUTHORING_EVENT_TYPES.has(written.type)) return [];
           const { meta, ...event } = written;
           return (progress ? [event.type] : [event.type, "*"]).flatMap((key): Effect[] => {

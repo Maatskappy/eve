@@ -31,7 +31,6 @@ const log = createLogger("execution.delegated-parent-notification");
 type CallbackDeliveryOutcome = "acknowledged" | "not-pending";
 type TurnCallerNotificationOutcome = CallbackDeliveryOutcome | "not-callback";
 
-/** Error code for a delegated agent whose execution threw. */
 const SUBAGENT_EXECUTION_FAILED = "SUBAGENT_EXECUTION_FAILED";
 
 export interface SettledTurnNotification {
@@ -52,7 +51,6 @@ export async function notifyTurnCallerStep(input: {
   readonly lifecycle: AgentTurnOutcome["kind"];
   readonly sessionId: string;
   readonly settled: SettledTurnNotification;
-  /** Authored data the turn committed for this call; see `setCallbackData`. */
   readonly applicationData?: JsonValue;
 }): Promise<TurnCallerNotificationOutcome> {
   "use step";
@@ -239,10 +237,6 @@ export function bindTurnCallerContext(
   };
 }
 
-/**
- * Binds the caller a run of a turn answers, as its first step. A report set for an earlier call
- * is dropped, and only a caller reached by callback can receive a new one.
- */
 export function bindTurnRunCaller(
   caller: TurnCaller | undefined,
   serializedContext: Record<string, unknown>,

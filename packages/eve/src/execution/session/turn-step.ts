@@ -719,7 +719,6 @@ async function runSessionStepBody(
       });
       if ("result" in recovered) {
         await instrumentation?.flush();
-        // The attempt that ended the session may have closed its stream already.
         if (recovered.result.action === "done" && !answersCallback(ctx)) {
           await publisher.writer.close().catch(() => {});
         }
@@ -932,7 +931,6 @@ function ownSignInAnswer(
   return { interactionId, outcome: error === undefined ? "accepted" : "declined", signIn };
 }
 
-/** A session that ends answering a callback stays open for the receipt its finalization writes. */
 function answersCallback(ctx: ContextContainer): boolean {
   return ctx.get(ActiveCallbackCallKey) !== undefined;
 }

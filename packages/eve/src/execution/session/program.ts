@@ -428,7 +428,6 @@ async function runSessionLoop(
     progress.caller = undefined;
     return settled;
   };
-  /** Tells readers of the stream that the caller's callback acknowledged the turn's result. */
   const publishCallbackReceipt = async (caller: TurnCaller): Promise<void> => {
     if (caller.replyTo.kind !== "callback") return;
     await cursor.advance((state) => emitCallbackDeliveredStep({ ...state, callId: caller.callId }));
@@ -576,7 +575,6 @@ async function runSessionLoop(
             settled: action.settled,
             ...callbackDataProperties(cursor.serializedContext, caller.callId),
           });
-          // Answered: a failure publishing the receipt must not answer the caller again.
           progress.caller = undefined;
           if (notificationOutcome === "acknowledged") await publishCallbackReceipt(caller);
         }

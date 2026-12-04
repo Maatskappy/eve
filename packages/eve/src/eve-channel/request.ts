@@ -356,8 +356,6 @@ export async function createSessionStreamResponse(
 
   try {
     if (request.method === "HEAD") {
-      // A metadata read reports the cursor without opening a line stream. Resolving the tail
-      // also surfaces an unknown or expired session as the same status a GET would answer.
       const tailIndex = (await readStreamTailInfo(session)).tailIndex;
       return new Response(null, {
         headers: sessionStreamHeaders(session, includeTailIndex ? tailIndex : undefined),

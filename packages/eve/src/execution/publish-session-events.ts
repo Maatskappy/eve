@@ -632,7 +632,6 @@ export async function publishTerminalSessionEvent(input: {
   readonly turn?: { readonly id: string; readonly sequence: number };
   readonly turnId?: string;
   readonly projection?: SessionProjection;
-  /** Leave the stream open for a receipt the caller writes; the caller then closes it. */
   readonly deferStreamClose?: boolean;
 }): Promise<void> {
   const closeStream = input.deferStreamClose !== true;

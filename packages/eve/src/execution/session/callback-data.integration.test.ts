@@ -40,7 +40,6 @@ it("delivers a turn's committed callback data across a transport retry, then its
     vi.fn(async (url: string | URL | Request, options?: RequestInit) => {
       if (String(url) !== callback.url) return fetch(url, options);
       bodies.push(JSON.parse(String(options?.body)) as Record<string, unknown>);
-      // The first delivery fails in transport: the retry must carry the same report.
       if (bodies.length === 1) return new Response(null, { status: 503 });
       acknowledged.resolve();
       return new Response(null, { status: 200 });
@@ -121,10 +120,8 @@ it("delivers a turn's committed callback data across a transport retry, then its
         callId: callback.callId,
         kind: "turn.completed",
       });
-      // The retried notification did not run the model again.
       expect(modelRuns).toBe(1);
 
-      // A later turn nobody waits on by callback has no report to set, and delivers none.
       await session.send("Bob asks for another greeting.", { auth: null });
       await stream.nextTurn();
       expect(await callerlessReport.promise).toMatchObject({
@@ -137,7 +134,6 @@ it("delivers a turn's committed callback data across a transport retry, then its
   });
 }, 60_000);
 
-/** Drive the real session owner through each notification boundary, retaining its whole stream. */
 async function callbackSession(
   mode: "completed" | "cancelled" | "terminal",
   acknowledged: boolean,
@@ -221,15 +217,12 @@ async function callbackSession(
       },
     ]);
     const text = new Response(run.readable).text();
-    // Observe expected terminal failure immediately, so it is never an unhandled rejection.
     let ownerError: unknown;
     const completed = run.returnValue.catch((error) => {
       ownerError = error;
     });
     try {
       await firstAttempt.promise;
-      // Keep the workflow's own clock real: its durable leases and timers share this process.
-      // The notifier's isolated tests use fake timers; this owner-boundary proof waits for exhaustion.
       if (!acknowledged) await exhausted.promise;
       if (mode !== "terminal")
         await createSession(run.runId, workflowRuntime).end({ reason: "Proof complete." });
@@ -271,7 +264,6 @@ it("publishes a terminal receipt that validates with the entire closed session s
   });
   const checker = createStreamChecker({ validate: schemaViolation });
   expect(lines.flatMap((line, index) => checker.check(line, index))).toEqual([]);
-  // The transport exception must not admit new session work after the end.
   expect(
     checker.check(
       {

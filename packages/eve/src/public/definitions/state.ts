@@ -3,6 +3,12 @@ import { type AlsContext, loadContext } from "#context/container.js";
 import { isInWorkflowStep } from "#context/workflow-step.js";
 import { snapshotValue } from "#shared/value-delta.js";
 
+/** Options for a durable state slot created with {@link defineState}. */
+export interface StateOptions {
+  /** Keep updates from an interrupted call when cooperative cancellation settles. Defaults to rollback. */
+  readonly onCancel?: "rollback" | "preserve";
+}
+
 /**
  * Typed handle returned by {@link defineState}. Reads and updates a
  * named context slot.
@@ -10,11 +16,6 @@ import { snapshotValue } from "#shared/value-delta.js";
  * All operations require an active eve context (ALS scope) and throw
  * when called outside one.
  */
-export interface StateOptions {
-  /** Keep updates from an interrupted call when cooperative cancellation settles. Defaults to rollback. */
-  readonly onCancel?: "rollback" | "preserve";
-}
-
 export interface StateHandle<T> {
   /** Read the current value. Returns `initial()` on first access within a context. */
   get(): T;

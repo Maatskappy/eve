@@ -112,7 +112,6 @@ export async function finalizeSession(
   const stored = storedProjection(session?.state);
   const latestTurnId = latestTurnIdOf(stored);
   const latest = latestTurnId === undefined ? undefined : turnCoordinatesOf(stored, latestTurnId);
-  // A caller reached by callback reads its receipt on this stream, after the session's end.
   const holdsStream = context.caller?.replyTo.kind === "callback";
   const settled = settledResult(outcome, context);
   if (outcome.kind === "done" && context.caller !== undefined && !holdsStream) {
@@ -158,7 +157,6 @@ export async function finalizeSession(
       usage,
     });
   } else if (!holdsStream) {
-    // The turn published the session's end; the run still closes the stream.
     await closeSessionStreamStep({ sessionWritable: context.sessionWritable });
   }
 

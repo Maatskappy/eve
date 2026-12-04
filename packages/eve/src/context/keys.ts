@@ -1,3 +1,4 @@
+import type { JsonValue } from "#shared/json.js";
 import type { AgentSessionRuntimeOverrides } from "#execution/agent-sessions/runtime-overrides.js";
 
 import type {
@@ -129,6 +130,13 @@ export const CapabilitiesKey = new ContextKey<SessionCapabilities>("eve.capabili
 export const SessionCallbackKey = new ContextKey<SessionCallback>(
   SESSION_CALLBACK_CONTEXT_KEY_NAME,
 );
+
+export const ActiveCallbackCallKey = new ContextKey<string>("eve.activeCallbackCallId");
+
+export const SessionCallbackDataKey = new ContextKey<{
+  readonly callId: string;
+  readonly value: JsonValue;
+}>("eve.sessionCallbackData");
 
 export const EarlierRemoteCallerKey = new ContextKey<number>(
   EARLIER_REMOTE_CALLER_CONTEXT_KEY_NAME,

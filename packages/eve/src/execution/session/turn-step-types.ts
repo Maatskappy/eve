@@ -26,6 +26,8 @@ export interface TurnStepInput {
   readonly handover?: SessionHandoverObservation;
   readonly abortSignal?: AbortSignal;
   readonly caller?: TurnCaller;
+  /** Set on the first step of each run of a turn, which binds `caller`, present or not. */
+  readonly bindsCaller?: boolean;
   readonly steeringSignal?: AbortSignal;
   readonly input: TurnStepPayload | undefined;
   readonly sessionWritable: WritableStream<Uint8Array>;

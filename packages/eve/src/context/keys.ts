@@ -1,3 +1,4 @@
+import type { JsonValue } from "#shared/json.js";
 import type { AgentSessionRuntimeOverrides } from "#execution/agent-sessions/runtime-overrides.js";
 
 import type {
@@ -130,6 +131,19 @@ export const SessionCallbackKey = new ContextKey<SessionCallback>(
   SESSION_CALLBACK_CONTEXT_KEY_NAME,
 );
 
+/** The call whose completion callback the running turn answers; absent for any other turn. */
+export const ActiveCallbackCallKey = new ContextKey<string>("eve.activeCallbackCallId");
+
+/** Authored data committed with the turn, never taken from caller input. */
+export const SessionCallbackDataKey = new ContextKey<{
+  readonly callId: string;
+  readonly value: JsonValue;
+}>("eve.sessionCallbackData");
+
+/**
+ * The remote agent protocol of a {@link SessionCallbackKey} caller that speaks an earlier one. That
+ * caller gets the session's result, but the session relays none of its requests to it.
+ */
 export const EarlierRemoteCallerKey = new ContextKey<number>(
   EARLIER_REMOTE_CALLER_CONTEXT_KEY_NAME,
 );

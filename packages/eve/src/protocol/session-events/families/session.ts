@@ -55,12 +55,18 @@ export interface SessionEndedData {
   readonly error?: ErrorInfo;
 }
 
+/** The native completion callback for a delegated call was acknowledged by its receiver. */
+export interface CallbackDeliveredData {
+  readonly callId: string;
+}
+
 /** The first fact of a session stream. */
 export type SessionStarted = Envelope<"session.started", SessionStartedData>;
 /** The terminal fact of a session stream. */
 export type SessionEnded = Envelope<"session.ended", SessionEndedData>;
+export type CallbackDelivered = Envelope<"callback.delivered", CallbackDeliveredData>;
 /** Any fact in the `session` family. */
-export type SessionFact = SessionStarted | SessionEnded;
+export type SessionFact = SessionStarted | SessionEnded | CallbackDelivered;
 
 export const traceContext = z.object({
   spanId: z.string(),
@@ -99,6 +105,10 @@ const sessionEndedData = conforming<SessionEndedData>()(
 );
 
 export const sessionSchemas = {
+  "callback.delivered": envelopeOf(
+    "callback.delivered",
+    conforming<CallbackDeliveredData>()(z.object({ callId: id })),
+  ),
   "session.ended": envelopeOf("session.ended", sessionEndedData),
   "session.started": envelopeOf("session.started", sessionStartedData),
 };

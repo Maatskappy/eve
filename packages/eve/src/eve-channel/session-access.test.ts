@@ -359,8 +359,14 @@ describe("sessionAccess", () => {
       (caller) => caller.principalId === "bob",
     );
     expect((await read(bob, STREAM, { sessionAccess })).attached).toEqual(["session"]);
+    expect((await request({ auth: () => bob, sessionAccess }, "HEAD", STREAM)).attached).toEqual([
+      "session",
+    ]);
     expect((await send(bob, { sessionAccess })).dispatched).toEqual(["send"]);
     expect((await read(carol, STREAM, { sessionAccess })).response.status).toBe(404);
+    expect(
+      (await request({ auth: () => carol, sessionAccess }, "HEAD", STREAM)).response.status,
+    ).toBe(404);
     expect(sessionAccess).toHaveBeenCalledWith(bob, {
       request: expect.any(Request),
       sessionId: "session",

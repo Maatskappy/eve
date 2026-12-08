@@ -51,6 +51,7 @@ jobs:
         id: pack
         run: |
           node scripts/stage-package.mjs packages/eve
+          node packages/eve/scripts/prune-declarations.mjs packages/eve/.package
           mkdir -p "$RUNNER_TEMP/pack"
           (cd packages/eve/.package && npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/pack")
           file="$(ls "$RUNNER_TEMP/pack"/*.tgz)"

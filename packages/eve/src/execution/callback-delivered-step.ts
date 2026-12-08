@@ -1,0 +1,41 @@
+import { encodeLineBytes } from "#protocol/session-events/envelope.js";
+import { callbackDelivered, callbackDeliveredAfterEnd } from "#harness/session-machine/runs.js";
+import { commitSessionStep, type SessionStepState } from "#execution/publish-session-events.js";
+import type { SessionStateTransition } from "#execution/session/state-delta.js";
+import { withSessionStateDelta } from "#execution/session/step-state-delta.js";
+import { createLogger } from "#internal/logging.js";
+
+const log = createLogger("execution.callback-receipt");
+
+export async function emitCallbackDeliveredStep(
+  input: Omit<SessionStepState, "rerun"> & { readonly callId: string },
+): Promise<SessionStateTransition> {
+  "use step";
+  return await withSessionStateDelta(input, (target) =>
+    commitSessionStep(target, (view) => [callbackDelivered(view, target.callId)], {
+      origin: "own",
+    }),
+  );
+}
+
+export async function emitTerminalCallbackDeliveredStep(input: {
+  readonly sessionWritable: WritableStream<Uint8Array>;
+  readonly callId: string;
+}): Promise<void> {
+  "use step";
+  try {
+    const writer = input.sessionWritable.getWriter();
+    try {
+      await writer.write(
+        encodeLineBytes({
+          at: new Date().toISOString(),
+          facts: [callbackDeliveredAfterEnd(input.callId)],
+        }),
+      );
+    } finally {
+      writer.releaseLock();
+    }
+  } catch (error) {
+    log.warn("failed to write the callback receipt", { callId: input.callId, error });
+  }
+}

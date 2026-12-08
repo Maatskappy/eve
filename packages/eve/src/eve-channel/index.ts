@@ -739,11 +739,13 @@ export function eveChannel(input: EveChannelConfig): EveChannel {
         }
       }),
 
-      GET(EVE_SESSION_STREAM_ROUTE_PATTERN, async (req, { attachSession, params }) => {
-        const opened = await openSession(req, params, sessionNotFoundResponse);
-        if (opened instanceof Response) return opened;
-        return await createSessionStreamResponse(req, attachSession(opened.sessionId));
-      }),
+      ...[GET, HEAD].map((method) =>
+        method(EVE_SESSION_STREAM_ROUTE_PATTERN, async (req, { attachSession, params }) => {
+          const opened = await openSession(req, params, sessionNotFoundResponse);
+          if (opened instanceof Response) return opened;
+          return await createSessionStreamResponse(req, attachSession(opened.sessionId));
+        }),
+      ),
 
       GET(EVE_DESCENDANT_STREAM_ROUTE_PATTERN, async (req, args) => {
         const opened = await openSession(req, args.params, descendantUnavailableResponse);

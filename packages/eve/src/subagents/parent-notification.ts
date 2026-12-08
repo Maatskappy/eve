@@ -2,7 +2,11 @@ import { ChannelKey } from "#runtime/sessions/runtime-context-keys.js";
 import { parseSessionCallback } from "#channel/session-callback.js";
 import type { TurnCaller } from "#channel/types.js";
 import type { RuntimeSubagentChildResult } from "#shared/action-types.js";
-import { SessionCallbackKey } from "#context/keys.js";
+import {
+  ActiveCallbackCallKey,
+  SessionCallbackDataKey,
+  SessionCallbackKey,
+} from "#context/keys.js";
 import {
   isSubagentAdapterState,
   SUBAGENT_ADAPTER_KIND,
@@ -13,7 +17,7 @@ import { isHookNotFound } from "#shared/run-errors.js";
 import { createLogger } from "#internal/logging.js";
 import type { AgentTurnOutcome } from "#shared/agent-turn-outcome.js";
 import { toErrorMessage } from "#shared/errors.js";
-import { parseJsonValue } from "#shared/json.js";
+import { parseJsonValue, type JsonValue } from "#shared/json.js";
 import type { TokenUsage } from "#shared/token-usage.js";
 import { resumeRoutedHook } from "#execution/hosts.js";
 import { postSessionCallbackRequest } from "#execution/session-callback-request.js";
@@ -23,6 +27,9 @@ import {
 } from "#protocol/remote-agent-protocol.js";
 
 const log = createLogger("execution.delegated-parent-notification");
+
+type CallbackDeliveryOutcome = "acknowledged" | "not-pending";
+type TurnCallerNotificationOutcome = CallbackDeliveryOutcome | "not-callback";
 
 const SUBAGENT_EXECUTION_FAILED = "SUBAGENT_EXECUTION_FAILED";
 
@@ -44,11 +51,12 @@ export async function notifyTurnCallerStep(input: {
   readonly lifecycle: AgentTurnOutcome["kind"];
   readonly sessionId: string;
   readonly settled: SettledTurnNotification;
-}): Promise<void> {
+  readonly applicationData?: JsonValue;
+}): Promise<TurnCallerNotificationOutcome> {
   "use step";
 
   if (input.caller === undefined) {
-    return;
+    return "not-callback";
   }
 
   const result = createSettledTurnResult({
@@ -59,15 +67,16 @@ export async function notifyTurnCallerStep(input: {
   });
 
   if (input.caller.replyTo.kind === "callback") {
-    await postSettledTurnCallback({
+    return await postSettledTurnCallback({
+      applicationData: input.applicationData,
       result,
       sessionId: input.sessionId,
       url: input.caller.replyTo.url,
     });
-    return;
   }
 
   await resumeSettledTurnHook(input.caller.replyTo.token, result);
+  return "not-callback";
 }
 
 export async function notifyCancelledTaskCallerStep(input: {
@@ -75,7 +84,8 @@ export async function notifyCancelledTaskCallerStep(input: {
   readonly lifecycle?: AgentTurnOutcome["kind"];
   readonly sessionId: string;
   readonly usage?: TokenUsage;
-}): Promise<void> {
+  readonly applicationData?: JsonValue;
+}): Promise<TurnCallerNotificationOutcome> {
   "use step";
 
   const usageDelta = input.usage ?? ZERO_TOKEN_USAGE;
@@ -99,14 +109,15 @@ export async function notifyCancelledTaskCallerStep(input: {
   };
   const result = input.usage === undefined ? base : { ...base, usage: input.usage };
   if (input.caller.replyTo.kind === "callback") {
-    await postSettledTurnCallback({
+    return await postSettledTurnCallback({
+      applicationData: input.applicationData,
       result,
       sessionId: input.sessionId,
       url: input.caller.replyTo.url,
     });
-    return;
   }
   await resumeSettledTurnHook(input.caller.replyTo.token, result);
+  return "not-callback";
 }
 
 function createSettledTurnResult(input: {
@@ -226,38 +237,39 @@ export function bindTurnCallerContext(
   };
 }
 
+export function bindTurnRunCaller(
+  caller: TurnCaller | undefined,
+  serializedContext: Record<string, unknown>,
+): Record<string, unknown> {
+  const {
+    [SessionCallbackDataKey.name]: _report,
+    [ActiveCallbackCallKey.name]: _call,
+    ...rest
+  } = serializedContext;
+  const bound = bindTurnCallerContext(caller, rest);
+  return caller?.replyTo.kind === "callback"
+    ? { ...bound, [ActiveCallbackCallKey.name]: caller.callId }
+    : bound;
+}
+
 async function postSettledTurnCallback(input: {
   readonly result: RuntimeSubagentChildResult;
   readonly sessionId: string;
   readonly url: string;
-}): Promise<void> {
-  const { sessionId } = input;
-  if (input.result.isError === true) {
-    await postCallbackPayload({
-      payload: {
-        callId: input.result.callId,
-        error: input.result.output,
-        kind: "turn.failed",
-        outcome: input.result.outcome,
-        sessionId,
-        subagentName: input.result.subagentName,
-      },
-      url: input.url,
-    });
-    return;
-  }
-
-  await postCallbackPayload({
-    payload: {
-      callId: input.result.callId,
-      kind: "turn.completed",
-      outcome: input.result.outcome,
-      output: input.result.output,
-      sessionId,
-      subagentName: input.result.subagentName,
-    },
-    url: input.url,
-  });
+  readonly applicationData?: JsonValue;
+}): Promise<CallbackDeliveryOutcome> {
+  const failed = input.result.isError === true;
+  const payload: Record<string, unknown> = {
+    callId: input.result.callId,
+    kind: failed ? "turn.failed" : "turn.completed",
+    outcome: input.result.outcome,
+    sessionId: input.sessionId,
+    subagentName: input.result.subagentName,
+  };
+  if (failed) payload.error = input.result.output;
+  else payload.output = input.result.output;
+  if (input.applicationData !== undefined) payload.applicationData = input.applicationData;
+  return await postCallbackPayload({ payload, url: input.url });
 }
 
 export const NOT_PENDING_RETRY_DELAYS_MS: readonly number[] = [250, 500, 1000, 2000, 4000];
@@ -265,13 +277,13 @@ export const NOT_PENDING_RETRY_DELAYS_MS: readonly number[] = [250, 500, 1000, 2
 async function postCallbackPayload(input: {
   readonly payload: unknown;
   readonly url: string;
-}): Promise<void> {
+}): Promise<CallbackDeliveryOutcome> {
   for (let attempt = 0; ; attempt += 1) {
     const response = await postSessionCallbackRequest({
       body: input.payload,
       url: input.url,
     });
-    if (response.ok) return;
+    if (response.ok) return "acknowledged";
     if (!(await isCallbackNotPending(response))) {
       throw new Error(`Turn callback failed with HTTP ${response.status}.`);
     }
@@ -280,7 +292,7 @@ async function postCallbackPayload(input: {
       log.warn("turn caller no longer waits for this result", {
         kind: Reflect.get(input.payload as object, "kind"),
       });
-      return;
+      return "not-pending";
     }
     await new Promise((resolve) => setTimeout(resolve, delay));
   }

@@ -26,6 +26,7 @@ export interface TurnStepInput {
   readonly handover?: SessionHandoverObservation;
   readonly abortSignal?: AbortSignal;
   readonly caller?: TurnCaller;
+  readonly bindsCaller?: boolean;
   readonly steeringSignal?: AbortSignal;
   readonly input: TurnStepPayload | undefined;
   readonly sessionWritable: WritableStream<Uint8Array>;

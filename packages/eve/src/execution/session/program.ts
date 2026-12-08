@@ -14,6 +14,8 @@ import {
   notifyTurnCallerStep,
   resolveInitialTurnCallerStep,
 } from "#subagents/parent-notification.js";
+import { callbackDataProperties } from "#context/callback-data.js";
+import { emitCallbackDeliveredStep } from "#execution/callback-delivered-step.js";
 import { readDurableSession } from "#execution/durable-session-read.js";
 import type { DurableSessionState } from "#execution/durable-session-store.js";
 import { isBetweenTurns, storedProjection } from "#harness/session-machine/view.js";
@@ -426,6 +428,10 @@ async function runSessionLoop(
     progress.caller = undefined;
     return settled;
   };
+  const publishCallbackReceipt = async (caller: TurnCaller): Promise<void> => {
+    if (caller.replyTo.kind !== "callback") return;
+    await cursor.advance((state) => emitCallbackDeliveredStep({ ...state, callId: caller.callId }));
+  };
   const awaitPrewarmedAction = async (): Promise<SessionActionResult> => {
     while (true) {
       const next = await nextParkedActivity();
@@ -542,10 +548,15 @@ async function runSessionLoop(
           };
         }
         if (caller !== undefined) {
-          const notification = { caller, sessionId: boot.sessionId };
-          await notifyCancelledTaskCallerStep(
+          const notification = {
+            caller,
+            sessionId: boot.sessionId,
+            ...callbackDataProperties(cursor.serializedContext, caller.callId),
+          };
+          const notificationOutcome = await notifyCancelledTaskCallerStep(
             settled.usage === undefined ? notification : { ...notification, usage: settled.usage },
           );
+          if (notificationOutcome === "acknowledged") await publishCallbackReceipt(caller);
         }
       } else {
         const end = pendingSessionEnd(cursor.serializedContext);
@@ -555,16 +566,17 @@ async function runSessionLoop(
             outcome: hookEnded(end.hook, { settled: action.settled }),
           };
         }
-        if (action.settled !== undefined) {
-          if (progress.caller !== undefined) {
-            await notifyTurnCallerStep({
-              caller: progress.caller,
-              lifecycle: "parked",
-              sessionId: boot.sessionId,
-              settled: action.settled,
-            });
-          }
+        const caller = progress.caller;
+        if (action.settled !== undefined && caller !== undefined) {
+          const notificationOutcome = await notifyTurnCallerStep({
+            caller,
+            lifecycle: "parked",
+            sessionId: boot.sessionId,
+            settled: action.settled,
+            ...callbackDataProperties(cursor.serializedContext, caller.callId),
+          });
           progress.caller = undefined;
+          if (notificationOutcome === "acknowledged") await publishCallbackReceipt(caller);
         }
       }
 

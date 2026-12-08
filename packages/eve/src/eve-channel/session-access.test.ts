@@ -60,12 +60,13 @@ const SESSION_NOT_ACTIVE = { status: 409, body: { code: "session_not_active", ok
 
 const ROUTES: readonly {
   readonly name: string;
-  readonly method: "GET" | "POST";
+  readonly method: "GET" | "HEAD" | "POST";
   readonly path: string;
   readonly body?: Record<string, unknown>;
   readonly unavailable: { readonly status: number; readonly body: Record<string, unknown> };
 }[] = [
   { name: "stream", method: "GET", path: STREAM, unavailable: SESSION_NOT_FOUND },
+  { name: "stream head", method: "HEAD", path: STREAM, unavailable: SESSION_NOT_FOUND },
   {
     name: "descendant stream",
     method: "GET",
@@ -434,7 +435,7 @@ async function send(
 
 async function request(
   config: EveChannelConfig,
-  method: "GET" | "POST",
+  method: "GET" | "HEAD" | "POST",
   path: string,
   body?: Record<string, unknown>,
 ): Promise<{

@@ -183,11 +183,14 @@ export class SessionExecution {
   ): Promise<TurnOutcome> {
     let nextStepInput: TurnStepPayload | undefined = delivery;
     let bindCaller = turn.caller;
+    let bindsCaller = true;
 
     while (true) {
       const { cursor } = this.input;
       const caller = bindCaller;
       bindCaller = undefined;
+      const firstStep = bindsCaller;
+      bindsCaller = false;
       const observation = this.input.inbox.handoverObservation;
       const handover =
         observation?.attemptKey === this.observedHandoverAttemptKey ? undefined : observation;
@@ -198,6 +201,7 @@ export class SessionExecution {
             handover,
             abortSignal: turn.signal,
             caller,
+            bindsCaller: firstStep,
             input: nextStepInput,
             recover,
             steeringSignal: turn.steeringSignal,

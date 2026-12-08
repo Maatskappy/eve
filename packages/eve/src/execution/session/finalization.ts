@@ -4,6 +4,8 @@ import type { ControlSettlement } from "#harness/facts.js";
 import { latestTurnIdOf, turnCoordinatesOf } from "#protocol/session-projection.js";
 import type { TurnCaller } from "#channel/types.js";
 import type { DurableSessionState } from "#execution/durable-session-store.js";
+import { callbackDataProperties } from "#context/callback-data.js";
+import { emitTerminalCallbackDeliveredStep } from "#execution/callback-delivered-step.js";
 import { closeSessionStreamStep } from "#execution/close-session-stream-step.js";
 import { emitTerminalSessionCompletionStep } from "#execution/terminal-session-completion-step.js";
 import {
@@ -110,8 +112,9 @@ export async function finalizeSession(
   const stored = storedProjection(session?.state);
   const latestTurnId = latestTurnIdOf(stored);
   const latest = latestTurnId === undefined ? undefined : turnCoordinatesOf(stored, latestTurnId);
+  const holdsStream = context.caller?.replyTo.kind === "callback";
   const settled = settledResult(outcome, context);
-  if (outcome.kind === "done" && context.caller !== undefined) {
+  if (outcome.kind === "done" && context.caller !== undefined && !holdsStream) {
     const [closeResult, notifyResult] = await Promise.allSettled([
       closeSessionStreamStep({ sessionWritable: context.sessionWritable }),
       notifyTurnCallerStep({
@@ -131,6 +134,7 @@ export async function finalizeSession(
   }
   if (outcome.kind === "expired" || outcome.kind === "ended") {
     await emitTerminalSessionCompletionStep({
+      deferStreamClose: holdsStream,
       cause: outcome.kind === "ended" ? outcome.cause : undefined,
       control: outcome.kind === "expired" ? outcome.control : undefined,
       settles: outcome.settles,
@@ -143,6 +147,7 @@ export async function finalizeSession(
     });
   } else if (outcome.kind === "failed") {
     await emitTerminalSessionFailureStep({
+      deferStreamClose: holdsStream,
       error: normalizeSerializableError(outcome.error),
       sessionState,
       projection: stored,
@@ -151,34 +156,42 @@ export async function finalizeSession(
       turnId: outcome.turnId ?? latest?.turnId,
       usage,
     });
-  } else {
+  } else if (!holdsStream) {
     await closeSessionStreamStep({ sessionWritable: context.sessionWritable });
   }
 
   if (context.caller !== undefined) {
-    if (outcome.kind === "ended" && outcome.cancelled !== undefined) {
-      const notification = {
-        caller: context.caller,
-        lifecycle: "terminal" as const,
-        sessionId,
-      };
-      await notifyCancelledTaskCallerStep(
-        outcome.cancelled.usage === undefined
-          ? notification
-          : { ...notification, usage: outcome.cancelled.usage },
-      );
-    } else {
-      const notification: { isError?: boolean; output: unknown; usage?: TokenUsage } = {
-        output: settled.output,
-        usage: settled.turnUsage,
-      };
-      if (settled.isError) notification.isError = true;
-      await notifyTurnCallerStep({
-        caller: context.caller,
-        lifecycle: "terminal",
-        sessionId,
-        settled: notification,
-      });
+    const caller = context.caller;
+    const applicationData = callbackDataProperties(serializedContext, caller.callId);
+    try {
+      const notificationOutcome =
+        outcome.kind === "ended" && outcome.cancelled !== undefined
+          ? await notifyCancelledTaskCallerStep({
+              caller,
+              lifecycle: "terminal",
+              sessionId,
+              ...applicationData,
+              ...(outcome.cancelled.usage !== undefined && { usage: outcome.cancelled.usage }),
+            })
+          : await notifyTurnCallerStep({
+              caller,
+              lifecycle: "terminal",
+              sessionId,
+              settled: {
+                ...(settled.isError && { isError: true }),
+                output: settled.output,
+                usage: settled.turnUsage,
+              },
+              ...applicationData,
+            });
+      if (holdsStream && notificationOutcome === "acknowledged") {
+        await emitTerminalCallbackDeliveredStep({
+          callId: caller.callId,
+          sessionWritable: context.sessionWritable,
+        });
+      }
+    } finally {
+      if (holdsStream) await closeSessionStreamStep({ sessionWritable: context.sessionWritable });
     }
   }
   return entryResult(outcome, settled);

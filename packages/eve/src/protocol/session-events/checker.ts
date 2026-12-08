@@ -148,7 +148,7 @@ export function createStreamChecker(
             fail("schema", invalid);
             return;
           }
-          if (view.session.status === "ended") {
+          if (view.session.status === "ended" && fact.type !== "callback.delivered") {
             fail("after-session-end", `${fact.type} follows session.ended.`);
             return;
           }

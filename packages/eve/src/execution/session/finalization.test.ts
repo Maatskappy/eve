@@ -436,6 +436,7 @@ describe("session finalization with an unsettled caller", () => {
         notify.resolve();
       }
       await notify.promise;
+      return "not-callback";
     });
 
     const caller = {

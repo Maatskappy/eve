@@ -355,6 +355,12 @@ export async function createSessionStreamResponse(
   const canPeekEarly = !follow && canOpenEarly && requestedStart === 0 && needsTail;
 
   try {
+    if (request.method === "HEAD") {
+      const tailIndex = (await readStreamTailInfo(session)).tailIndex;
+      return new Response(null, {
+        headers: sessionStreamHeaders(session, includeTailIndex ? tailIndex : undefined),
+      });
+    }
     const tailInfoPromise = needsTail ? readStreamTailInfo(session) : undefined;
     const tailIndexPromise = tailInfoPromise?.then((info) => info.tailIndex);
     const streamVersionPromise = tailInfoPromise?.then((info) => info.streamVersion);
@@ -446,18 +452,9 @@ export async function createSessionStreamResponse(
           ...(tailIndexPromise !== undefined && { tailIndex: tailIndexPromise }),
         }));
     }
-    const headers = new Headers({
-      "cache-control": "no-store, no-transform",
-      "content-type": EVE_MESSAGE_STREAM_CONTENT_TYPE,
-      "x-accel-buffering": "no",
-      [EVE_SESSION_ID_HEADER]: session.id,
-      [EVE_STREAM_FORMAT_HEADER]: EVE_MESSAGE_STREAM_FORMAT,
-      [EVE_STREAM_VERSION_HEADER]: EVE_MESSAGE_STREAM_VERSION,
+    return new Response(serializeLines(lines, request.signal, lineLimit), {
+      headers: sessionStreamHeaders(session, includeTailIndex ? tailIndex : undefined),
     });
-    if (includeTailIndex && tailIndex !== undefined) {
-      headers.set(EVE_STREAM_TAIL_INDEX_HEADER, String(tailIndex));
-    }
-    return new Response(serializeLines(lines, request.signal, lineLimit), { headers });
   } catch (error) {
     const stranded = sessionCommandErrorResponse(error);
     if (stranded !== undefined) return stranded;
@@ -473,6 +470,19 @@ export async function createSessionStreamResponse(
       { status: notFound ? 404 : 503 },
     );
   }
+}
+
+function sessionStreamHeaders(session: Session, tailIndex: number | undefined): Headers {
+  const headers = new Headers({
+    "cache-control": "no-store, no-transform",
+    "content-type": EVE_MESSAGE_STREAM_CONTENT_TYPE,
+    "x-accel-buffering": "no",
+    [EVE_SESSION_ID_HEADER]: session.id,
+    [EVE_STREAM_FORMAT_HEADER]: EVE_MESSAGE_STREAM_FORMAT,
+    [EVE_STREAM_VERSION_HEADER]: EVE_MESSAGE_STREAM_VERSION,
+  });
+  if (tailIndex !== undefined) headers.set(EVE_STREAM_TAIL_INDEX_HEADER, String(tailIndex));
+  return headers;
 }
 
 const currentSessions = new Set<string>();

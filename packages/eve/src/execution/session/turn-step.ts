@@ -2,7 +2,7 @@ import { assertDynamicSubagentConfigSelected } from "#runtime/subagents/dynamic-
 import { checksSessionEvents } from "#shared/dev-checks.js";
 import { createToolChannelTo } from "#execution/tools/channel-to.js";
 import { channelOf } from "#definitions/frame.js";
-import { bindTurnCallerContext } from "#subagents/parent-notification.js";
+import { bindTurnRunCaller } from "#subagents/parent-notification.js";
 import type { Commit, HandleEventFn } from "#harness/types.js";
 import { deriveSessionTitle } from "#execution/eve-workflow-attributes.js";
 import type { EveAttributeValue } from "#runtime/attributes/normalize.js";
@@ -32,6 +32,7 @@ import {
   ToolChannelKey,
   ToolStubsKey,
   TurnDeliveryIdsKey,
+  ActiveCallbackCallKey,
   SteeredByKey,
 } from "#context/keys.js";
 import { ChannelKey, requireCompiledBundle } from "#runtime/sessions/runtime-context-keys.js";
@@ -200,7 +201,10 @@ export function turnStepOn(
       runSessionStep(
         {
           ...state,
-          serializedContext: bindTurnCallerContext(state.caller, state.serializedContext),
+          serializedContext:
+            state.bindsCaller === true || state.caller !== undefined
+              ? bindTurnRunCaller(state.caller, state.serializedContext)
+              : state.serializedContext,
         },
         host,
       ),
@@ -654,7 +658,9 @@ async function runSessionStepBody(
       });
       if ("result" in recovered) {
         await instrumentation?.flush();
-        if (recovered.result.action === "done") await publisher.writer.close().catch(() => {});
+        if (recovered.result.action === "done" && !answersCallback(ctx)) {
+          await publisher.writer.close().catch(() => {});
+        }
         return recovered.result;
       }
       initialSession = recovered.session;
@@ -825,7 +831,7 @@ async function runSessionStepBody(
       if (disagreement !== undefined && disagreement !== "dispatch-deferred")
         log.warn("a turn step's decision disagrees with the session's tables", { disagreement });
     }
-    if (durableResult.action === "done") await publisher.writer.close();
+    if (durableResult.action === "done" && !answersCallback(ctx)) await publisher.writer.close();
     return compacted ? { ...durableResult, compacted: true } : durableResult;
   } finally {
     await publisher.release();
@@ -939,4 +945,8 @@ async function matchStepSignIns(
     delivery: remainingPayloads.length === 0 ? undefined : remaining,
     durableSession: saveTransition(durableSession, transition),
   };
+}
+
+function answersCallback(ctx: ContextContainer): boolean {
+  return ctx.get(ActiveCallbackCallKey) !== undefined;
 }

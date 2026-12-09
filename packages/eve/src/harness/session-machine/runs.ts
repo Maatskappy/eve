@@ -89,3 +89,11 @@ export function lateTaskSpend(view: SessionView, spend: Usage | undefined): Tran
     turn: view.turn,
   });
 }
+
+export function callbackDelivered(view: SessionView, callId: string): Transition {
+  return transition({ events: [fact("callback.delivered", { callId })], turn: view.turn });
+}
+
+export function callbackDeliveredAfterEnd(callId: string): SessionEvent {
+  return fact("callback.delivered", { callId });
+}

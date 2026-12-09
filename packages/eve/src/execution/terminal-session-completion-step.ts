@@ -9,6 +9,7 @@ import type { DurableSessionState } from "#execution/durable-session-store.js";
 
 export async function emitTerminalSessionCompletionStep(input: {
   readonly sessionWritable: WritableStream<Uint8Array>;
+  readonly deferStreamClose?: boolean;
   readonly serializedContext: Record<string, unknown>;
   readonly turn?: HarnessTurnRef;
   readonly usage: TokenUsage | undefined;
